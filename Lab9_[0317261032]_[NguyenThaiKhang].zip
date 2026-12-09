@@ -1,0 +1,95 @@
+# btvn_fraud_detection.py
+
+
+def main():
+  # Dữ liệu các phiên đăng nhập ngân hàng: (Thời_gian_chuỗi, Trạng_thái_đăng_nhập, IP_Truy_cập)
+  login_sessions = [
+      ("2026-12-09 08:15:10", "SUCCESS", "113.161.72.10"),
+      ("2026-12-09 12:30:45", "SUCCESS", "113.161.72.10"),
+      ("2026-12-09 23:50:12", "FAILED", "185.220.101.4"),
+      ("2026-12-09 23:50:25", "FAILED", "185.220.101.4"),
+      ("2026-12-09 23:50:40", "FAILED", "185.220.101.4"),
+      ("2026-12-09 23:51:05", "SUCCESS", "185.220.101.4"),
+      ("2026-12-10 02:14:33", "SUCCESS", "45.134.26.89"),
+      ("2026-12-10 09:05:00", "SUCCESS", "113.161.72.10"),
+  ]
+
+  # Danh sách IP quen thuộc của người dùng
+  trusted_ips = ["113.161.72.10"]
+
+  print("=" * 72)
+  print("         HỆ THỐNG CẢNH BÁO GIAO DỊCH BẤT THƯỜNG (FRAUD DETECTION)")
+  print("=" * 72)
+
+  # 1. Thống kê nhanh bằng List Comprehension & Tuple Unpacking
+  failed_sessions = [
+      session for session in login_sessions if session[1] == "FAILED"
+  ]
+  untrusted_logins = [
+      (time_str, ip)
+      for time_str, status, ip in login_sessions
+      if status == "SUCCESS" and ip not in trusted_ips
+  ]
+  # Lọc các phiên hoạt động vào khung giờ nhạy cảm (00:00 đến 04:59)
+  late_night_sessions = [
+      session
+      for session in login_sessions
+      if 0 <= int(session[0].split(" ")[1].split(":")[0]) <= 4
+  ]
+
+  print(f"Tổng số phiên ghi nhận       : {len(login_sessions)}")
+  print(f"Số lần đăng nhập thất bại    : {len(failed_sessions)}")
+  print(f"Đăng nhập thành công từ IP lạ: {len(untrusted_logins)}")
+  print(f"Phiên hoạt động lúc nửa đêm  : {len(late_night_sessions)}")
+  print("-" * 72)
+
+  # 2. Phân tích chuỗi hành vi theo thời gian để phát hiện tấn công dò mật khẩu (Brute-force)
+  #    và hành vi chiếm đoạt tài khoản (Account Takeover)
+  alerts = []
+  consecutive_fails = 0
+  prev_ip = None
+
+  for time_str, status, ip in login_sessions:
+    hour = int(time_str.split(" ")[1].split(":")[0])
+
+    # Quy tắc 1: Đăng nhập sai liên tiếp từ 3 lần trở lên
+    if status == "FAILED":
+      consecutive_fails += 1
+      if consecutive_fails == 3:
+        alerts.append(
+            f"[MỨC CAO] {time_str} | IP {ip}: Phát hiện dò mật khẩu (sai >= 3 lần liên tiếp)."
+        )
+    else:
+      # Quy tắc 2: Đăng nhập thành công ngay sau chuỗi thất bại (nguy cơ bị chiếm tài khoản)
+      if consecutive_fails >= 3:
+        alerts.append(
+            f"[NGUY HIỂM] {time_str} | IP {ip}: Đăng nhập THÀNH CÔNG sau {consecutive_fails} lần sai!"
+        )
+      consecutive_fails = 0
+
+    # Quy tắc 3: Đăng nhập thành công từ IP lạ vào khung giờ nửa đêm (00h - 04h)
+    if status == "SUCCESS" and ip not in trusted_ips and 0 <= hour <= 4:
+      alerts.append(
+          f"[CẢNH BÁO] {time_str} | IP {ip}: Truy cập từ IP lạ vào khung giờ bất thường ({hour}h)."
+      )
+
+    # Quy tắc 4: Thay đổi địa chỉ IP đột ngột giữa 2 phiên liên tiếp
+    if prev_ip is not None and ip != prev_ip and status == "SUCCESS":
+      alerts.append(
+          f"[LƯU Ý] {time_str} | Đổi IP đột ngột từ {prev_ip} sang {ip}."
+      )
+
+    prev_ip = ip
+
+  # 3. In báo cáo cảnh báo chi tiết
+  print("CHI TIẾT CẢNH BÁO BẢO MẬT:")
+  if not alerts:
+    print("-> Không phát hiện hoạt động bất thường.")
+  else:
+    for idx, alert in enumerate(alerts, start=1):
+      print(f"  {idx}. {alert}")
+  print("=" * 72)
+
+
+if __name__ == "__main__":
+  main()
